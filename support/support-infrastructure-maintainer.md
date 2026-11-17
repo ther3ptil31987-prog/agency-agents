@@ -305,9 +305,11 @@ handle_error() {
     local error_message="$1"
     log "ERROR: $error_message"
     
-    # Send notification
+    # Encode the message as JSON data: backup paths can contain quotes or newlines.
+    local payload
+    payload=$(python3 -c 'import json, sys; print(json.dumps({"text": "🚨 Backup Failed: " + sys.argv[1]}))' "$error_message")
     curl -X POST -H 'Content-type: application/json' \
-        --data "{\"text\":\"🚨 Backup Failed: $error_message\"}" \
+        --data "$payload" \
         "$NOTIFICATION_WEBHOOK"
     
     exit 1
@@ -329,7 +331,7 @@ backup_database() {
     fi
     
     # Encrypt backup
-    if ! gpg --cipher-algo AES256 --compress-algo 1 --s2k-mode 3 \
+    if ! gpg --batch --cipher-algo AES256 --compress-algo 1 --s2k-mode 3 \
              --s2k-digest-algo SHA512 --s2k-count 65536 --symmetric \
              --passphrase-file "$ENCRYPTION_KEY" "$backup_file"; then
         handle_error "Database backup encryption failed for $db_name"
@@ -355,7 +357,7 @@ backup_files() {
     
     # Create compressed archive and encrypt
     if ! tar -czf - -C "$source_dir" . | \
-         gpg --cipher-algo AES256 --compress-algo 0 --s2k-mode 3 \
+         gpg --batch --cipher-algo AES256 --compress-algo 0 --s2k-mode 3 \
              --s2k-digest-algo SHA512 --s2k-count 65536 --symmetric \
              --passphrase-file "$ENCRYPTION_KEY" \
              --output "$backup_file"; then
